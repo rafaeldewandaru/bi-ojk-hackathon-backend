@@ -15,3 +15,41 @@ class BaseAPIView(APIView):
             "timestamp": datetime.now(self.jakarta_tz).isoformat(),
             "data": data,
         }, status=status)
+
+
+class CustomExceptionHandler:
+    jakarta_tz = get_fixed_timezone(7 * 60)
+
+    @classmethod
+    def _api_response(cls, code, message, data=None):
+        return Response(
+            {
+                "status": code,
+                "message": message,
+                "timestamp": datetime.now(cls.jakarta_tz).isoformat(),
+                "data": data,
+            },
+            status=code,
+        )
+
+    @classmethod
+    def handle(cls, exc, context):
+        response = exception_handler(exc, context)
+
+        if isinstance(exc, (AuthenticationFailed, NotAuthenticated)):
+            return cls._api_response(
+                status.HTTP_401_UNAUTHORIZED,
+                "Please provide valid credentials",
+            )
+
+        if response is not None:
+            return cls._api_response(
+                response.status_code,
+                response.status_text,
+                response.data,
+            )
+
+        return response
+    
+def custom_exception_handler(exc, context):
+    return CustomExceptionHandler.handle(exc, context)

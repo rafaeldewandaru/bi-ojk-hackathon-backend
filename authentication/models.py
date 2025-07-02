@@ -30,12 +30,31 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser, PermissionsMixin):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField(unique=True, max_length=255)
-    name = models.CharField(max_length=255, blank=True)
-    is_staff = models.BooleanField(default=False)
-    is_active = models.BooleanField(default=True)
-    date_joined = models.DateTimeField(default=timezone.now)
+    id = models.UUIDField(
+        primary_key=True, 
+        default=uuid.uuid4, 
+        editable=False
+    )
+    
+    email = models.EmailField(
+        unique=True, 
+        max_length=255
+    )
+    
+    name = models.CharField(
+        max_length=255, 
+        blank=True
+    )
+    
+    is_staff = models.BooleanField(
+        default=False
+    )
+    
+    is_active = models.BooleanField(
+        default=True
+    )
+    
+    date_joined = models.DateTimeField(auto_now_add=True)
 
     objects = UserManager()
 
