@@ -1,0 +1,16 @@
+./env
+./ENV
+./Env
+
+.env
+
+venv/
+*/__pycache__/*
+__pycache__/
+*.pyc
+*.pyo
+*/migrations/*
+/.env
+.env
+
+/.coverage
