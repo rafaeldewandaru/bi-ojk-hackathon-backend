@@ -1,14 +1,22 @@
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
-from rest_framework import status, generics, permissions, serializers
+from rest_framework import status, permissions, serializers
 from .models import *
 from eksporbot.utils import BaseAPIView
 
 class LoginView(BaseAPIView):
     permission_classes = [permissions.AllowAny]
+    expected = {"email", "password"}
     
     def post(self, request):
         try:
+            unexpected = set(request.data.keys()) - self.expected
+            if unexpected:
+                return self.api_response(
+                    status.HTTP_400_BAD_REQUEST,
+                    f"Invalid request fields: {', '.join(unexpected)}",
+                )
+                
             serializer = TokenObtainPairSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
             
@@ -27,9 +35,17 @@ class LoginView(BaseAPIView):
             
 class RefreshView(BaseAPIView):
     permission_classes = [permissions.AllowAny]
+    expected = {"refresh"}
     
     def post(self, request):
         try:
+            unexpected = set(request.data.keys()) - self.expected
+            if unexpected:
+                return self.api_response(
+                    status.HTTP_400_BAD_REQUEST,
+                    f"Invalid request fields: {', '.join(unexpected)}",
+                )
+                
             serializer = TokenRefreshSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
 
@@ -54,8 +70,9 @@ class RefreshView(BaseAPIView):
 
 class RegisterView(BaseAPIView):
     permission_classes = [permissions.AllowAny]
+    expected = {"email", "name", "password"}
     
-    class InputSerializer(serializers.Serializer):
+    class RegisterSerializer(serializers.Serializer):
         email = serializers.EmailField()
         password = serializers.CharField()
         name = serializers.CharField()
@@ -69,7 +86,14 @@ class RegisterView(BaseAPIView):
 
     def post(self, request):
         try:
-            serializer = self.InputSerializer(data=request.data)
+            unexpected = set(request.data.keys()) - self.expected
+            if unexpected:
+                return self.api_response(
+                    status.HTTP_400_BAD_REQUEST,
+                    f"Invalid request fields: {', '.join(unexpected)}",
+                )
+                
+            serializer = self.RegisterSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
             user = serializer.save()
 
