@@ -21,7 +21,7 @@ jobs:
 
       - name: Build and push Docker image
         run: |
-          docker-compose build -t rafaeldewandaru${{ github.sha }} .
+          docker-compose up --no-cache -t rafaeldewandaru${{ github.sha }} .
           docker push rafaeldewandaru/${{ github.sha }}
 
       - name: SSH into VM and deploy Docker container
