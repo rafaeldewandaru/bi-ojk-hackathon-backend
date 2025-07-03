@@ -21,8 +21,8 @@ jobs:
 
       - name: Build and push Docker image
         run: |
-          docker build --no-cache -t rafaeldewandaru${{ github.sha }} .
-          docker push rafaeldewandaru/${{ github.sha }}
+          docker compose build --no-cache -t rafaeldewandaru/eksporbot:${{ github.sha }} .
+          docker push rafaeldewandaru/eksporbot:${{ github.sha }}
 
       - name: SSH into VM and deploy Docker container
         uses: appleboy/ssh-action@master
@@ -32,4 +32,4 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             docker pull rafaeldewandaru/${{ github.sha }}
-            docker run -d --name backend-web --env-file /home/$VM_USERNAME/eksporbot/.env -p 8000:8000 rafaeldewandaru/${{ github.sha }}"
+            docker run -d --name backend-web --env-file /home/$VM_USERNAME/eksporbot/.env -p 8000:8000 rafaeldewandaru/eksporbot:${{ github.sha }}"
