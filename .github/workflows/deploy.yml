@@ -1,68 +1,35 @@
-# name: CI/CD → VM
+name: CI/CD
 
-# on:
-#   push:
-#     branches:
-#       - main
-#   workflow_dispatch:
+on:
+  push:
+    branches:
+      - main 
 
-# env:
-#   RG_NAME:     ${{ secrets.RG_NAME }}
-#   VM_NAME:     ${{ secrets.VM_NAME }}
-#   VM_USERNAME: ${{ secrets.VM_USERNAME }}
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
 
-# jobs:
-#   build-and-push:
-#     runs-on: ubuntu-latest
-#     outputs:
-#       tag: ${{ steps.build.outputs.tag }}
-#     steps:
-#       - uses: actions/checkout@v3
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v2
 
-#       - name: Login to ACR
-#         uses: docker/login-action@v2
-#         with:
-#           registry: ${{ secrets.ACR_LOGIN_SERVER }}
-#           username: ${{ secrets.ACR_USERNAME }}
-#           password: ${{ secrets.ACR_PASSWORD }}
+      - name: Login to Docker Hub
+        uses: docker/login-action@v2
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
 
-#       - name: Build & push Docker image
-#         id: build
-#         run: |
-#           TAG=${{ github.sha }}
-#           IMAGE=${{ secrets.ACR_LOGIN_SERVER }}/silap:${{ github.sha }}
-#           docker build -t $IMAGE .
-#           docker push $IMAGE
-#           echo "tag=$TAG" >> $GITHUB_OUTPUT
+      - name: Build and push Docker image
+        run: |
+          docker-compose build -t rafaeldewandaru${{ github.sha }} .
+          docker push rafaeldewandaru/${{ github.sha }}
 
-#   deploy:
-#     needs: build-and-push
-#     runs-on: ubuntu-latest
-#     env:
-#       RG_NAME:     ${{ secrets.RG_NAME }}
-#       VM_NAME:     ${{ secrets.VM_NAME }}
-#       VM_USERNAME: ${{ secrets.VM_USERNAME }}
-#       TAG:         ${{ needs.build-and-push.outputs.tag }}
-#       IMAGE:       ${{ secrets.ACR_LOGIN_SERVER }}/silap:${{ needs.build-and-push.outputs.tag }}
-
-#     steps:
-#       - name: Azure CLI login
-#         uses: azure/login@v1.4.0
-#         with:
-#           creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-#       - name: Show variables
-#         run: echo "IMAGE is [$IMAGE], TAG is [$TAG], VM NAME is [$VM_NAME], VM USERNAME is [$VM_USERNAME], RG NAME is [$RG_NAME]"
-
-#       - name: Deploy to Azure VM via RunCommand
-#         run: |
-#           az vm run-command invoke \
-#             --resource-group $RG_NAME \
-#             --name          $VM_NAME \
-#             --command-id    RunShellScript \
-#             --scripts \
-#               "docker login ${{ secrets.ACR_LOGIN_SERVER }} -u ${{ secrets.ACR_USERNAME }} -p ${{ secrets.ACR_PASSWORD }}" \
-#               "docker stop silap || true" \
-#               "docker rm   silap   || true" \
-#               "docker pull $IMAGE" \
-#               "docker run -d --name silap --env-file /home/$VM_USERNAME/silap/.env -p 8000:8000 $IMAGE"
+      - name: SSH into VM and deploy Docker container
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USERNAME }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            docker pull rafaeldewandaru/${{ github.sha }}
+            docker run -d --name backend-web --env-file /home/$VM_USERNAME/eksporbot/.env -p 8000:8000 rafaeldewandaru/${{ github.sha }}"
