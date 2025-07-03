@@ -61,7 +61,7 @@ class RegisterKeyView(BaseAPIView):
         except IntegrityError as e:
             return self.api_response(
                 status.HTTP_500_INTERNAL_SERVER_ERROR,
-                f"Failed to register new key:: {str(e)}",
+                f"Failed to register new key: {str(e)}",
             )
             
         except Exception as e:
@@ -69,7 +69,36 @@ class RegisterKeyView(BaseAPIView):
                 status.HTTP_400_BAD_REQUEST, 
                 f"Failed to register new key: {str(e)}"
             )
-    
-        
-        
-    
+            
+class FetchKeysView(BaseAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    class KeySerializer(serializers.ModelSerializer):
+        class Meta:
+            model = APIKey
+            exclude = ("active",)
+
+    def get(self, request):
+        user = request.user
+
+        try:
+            keys = APIKey.objects.filter(user=user, active=True)
+            serializer = self.KeySerializer(keys, many=True)
+
+            if not serializer.data:
+                return self.api_response(
+                    status.HTTP_200_OK,
+                    "No key registered",
+                )
+
+            return self.api_response(
+                status.HTTP_200_OK,
+                "Key(s) retrieved",
+                serializer.data,
+            )
+
+        except Exception as e:
+            return self.api_response(
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=str(e),
+            )

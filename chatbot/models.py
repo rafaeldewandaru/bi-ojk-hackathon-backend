@@ -34,6 +34,17 @@ class APIKey(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "user",
+                    "name",
+                ],
+                name="unique_key_name",
+            )
+        ]
 
     def __str__(self):
         return f"{self.user.name} ({self.name} - {self.key})"

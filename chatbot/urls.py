@@ -1,8 +1,9 @@
 from django.urls import path
-from .views import RegisterKeyView
+from .views import RegisterKeyView, FetchKeysView
 
 app_name = 'chatbot'
 
 urlpatterns = [
     path("keys/register/", RegisterKeyView.as_view(), name="register-key"),
+    path("keys/all/", FetchKeysView.as_view(), name="fetch-keys"),
 ]
