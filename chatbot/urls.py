@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import RegisterKeyView, FetchKeysView
+from .views import RegisterKeyView, DeleteKeyView, FetchKeysView
 
 app_name = 'chatbot'
 
