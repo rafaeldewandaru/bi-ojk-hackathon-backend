@@ -32,4 +32,4 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             docker pull rafaeldewandaru/eksporbot:${{ github.sha }}
-            docker run -d --name backend-web --env-file /home/$VM_USERNAME/eksporbot/.env -p 8000:8000 rafaeldewandaru/eksporbot:${{ github.sha }}"
+            docker run -d --name backend-web --env-file /home/$VM_USERNAME/eksporbot/.env -p 8000:8000 rafaeldewandaru/eksporbot:${{ github.sha }}
