@@ -163,48 +163,45 @@ class AskView(BaseAPIView):
     def post(self, request):
         raw_key = request.headers.get("X-API-Key")
         
+        if not request.content_type.startswith("multipart/form-data"):
+            return self.api_response(
+                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                "Only multipart/form-data is supported",
+            )
+        
         try:
             _check_key(raw_key)
-            if not request.content_type.startswith("multipart/form-data"):
-                return self.api_response(
-                    status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                    "Only multipart/form-data is supported",
-                )
                 
-            # form_fields = {
-            #     k: v
-            #     for k, v in request.data.items()
-            #     if k not in request.FILES
-            # }
+            form_fields = {
+                k: v
+                for k, v in request.data.items()
+                if k not in request.FILES
+            }
             
-            # files = [
-            #     (
-            #         field_name,
-            #         (
-            #             file_obj.name,
-            #             file_obj,
-            #             file_obj.content_type
-            #             or mimetypes.guess_type(file_obj.name)[0]
-            #             or "application/octet-stream",
-            #         ),
-            #     )
-            #     for field_name, file_obj in request.FILES.items()
-            # ]
+            files = [
+                (
+                    field_name,
+                    (
+                        file_obj.name,
+                        file_obj,
+                        file_obj.content_type
+                        or mimetypes.guess_type(file_obj.name)[0]
+                        or "application/octet-stream",
+                    ),
+                )
+                for field_name, file_obj in request.FILES.items()
+            ]
+            print(CHATBOT_WEBHOOK_URL)
             
+            upstream = requests.post(
+                CHATBOT_WEBHOOK_URL,
+                data=form_fields,
+                files=files,
+                timeout=30,
+            )
             
-            # upstream = requests.post(
-            #     CHATBOT_WEBHOOK_URL,
-            #     data=form_fields,
-            #     files=files,
-            #     headers={
-            #         "Authorization": f"Bearer {WEBHOOK_TOKEN}" if WEBHOOK_TOKEN else "",
-            #         "Accept": "application/json",
-            #     },
-            #     timeout=30,
-            # )
-            
-            # response = upstream.json()
-            response="halo"
+            response = upstream.json()
+            # response="halo"
             data = {"response": response}
             
             return self.api_response(
