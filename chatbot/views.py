@@ -10,6 +10,7 @@ from dateutil.relativedelta import relativedelta
 from django.conf import settings
 
 from django.utils.crypto import get_random_string
+from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
 
 CHATBOT_WEBHOOK_URL = settings.CHATBOT_WEBHOOK_URL 
 
@@ -88,6 +89,54 @@ class RegisterKeyView(BaseAPIView):
                 expiry=_generate_expiry()
             )
             
+    @extend_schema(
+        summary="Create API Key",
+        description="Create a new API key for accessing chatbot services. Requires JWT authentication.",
+        request={
+            'application/json': {
+                'type': 'object',
+                'properties': {
+                    'name': {'type': 'string', 'maxLength': 50, 'example': 'My Bot Key'}
+                },
+                'required': ['name']
+            }
+        },
+        examples=[
+            OpenApiExample(
+                name="Create API Key Request",
+                value={
+                    "name": "My Bot Key"
+                }
+            )
+        ],
+        responses={
+            201: OpenApiResponse(
+                description="API key created successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 201,
+                            "message": "Key registered",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "id": "123e4567-e89b-12d3-a456-426614174000",
+                                "key": "eAD5P3Nf8RWRnoxWhuUv44ObdKDny1TAx3fxI6r6",
+                                "name": "My Bot Key",
+                                "active": True,
+                                "expiry": "2025-07-09T15:30:00+07:00",
+                                "created_at": "2025-01-09T15:30:00+07:00"
+                            }
+                        }
+                    )
+                ]
+            ),
+            400: OpenApiResponse(description="Invalid request fields"),
+            401: OpenApiResponse(description="Authentication required"),
+            500: OpenApiResponse(description="Failed to register key (e.g., duplicate name)")
+        },
+        tags=["API Key Management"]
+    )
     def post(self, request):
         unexpected = set(request.data.keys()) - self.expected
         if unexpected:
@@ -137,6 +186,46 @@ class FetchKeysView(BaseAPIView):
             model = APIKey
             exclude = ("active","user")
 
+    @extend_schema(
+        summary="List User API Keys",
+        description="Retrieve all active API keys for the authenticated user. Requires JWT authentication.",
+        responses={
+            200: OpenApiResponse(
+                description="API keys retrieved successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response with Keys",
+                        value={
+                            "status": 200,
+                            "message": "Key(s) retrieved",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": [
+                                {
+                                    "id": "123e4567-e89b-12d3-a456-426614174000",
+                                    "key": "eAD5P3Nf8RWRnoxWhuUv44ObdKDny1TAx3fxI6r6",
+                                    "name": "My Bot Key",
+                                    "expiry": "2025-07-09T15:30:00+07:00",
+                                    "created_at": "2025-01-09T15:30:00+07:00"
+                                }
+                            ]
+                        }
+                    ),
+                    OpenApiExample(
+                        name="No Keys Response",
+                        value={
+                            "status": 200,
+                            "message": "No key registered",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            401: OpenApiResponse(description="Authentication required"),
+            500: OpenApiResponse(description="Internal server error")
+        },
+        tags=["API Key Management"]
+    )
     def get(self, request):
         user = request.user
 
@@ -165,7 +254,49 @@ class FetchKeysView(BaseAPIView):
 class DeleteKeyView(BaseAPIView):
     permission_classes = [permissions.IsAuthenticated]
     expected = {"name"}
-            
+    
+    @extend_schema(
+        summary="Delete API Key",
+        description="Deactivate an API key by name. Requires JWT authentication.",
+        request={
+            'application/json': {
+                'type': 'object',
+                'properties': {
+                    'name': {'type': 'string', 'example': 'My Bot Key'}
+                },
+                'required': ['name']
+            }
+        },
+        examples=[
+            OpenApiExample(
+                name="Delete API Key Request",
+                value={
+                    "name": "My Bot Key"
+                }
+            )
+        ],
+        responses={
+            201: OpenApiResponse(
+                description="API key deleted successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 201,
+                            "message": "Key My Bot Key deleted",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            400: OpenApiResponse(description="Invalid request fields"),
+            401: OpenApiResponse(description="Authentication required"),
+            404: OpenApiResponse(description="API key not found"),
+            500: OpenApiResponse(description="Internal server error")
+        },
+        tags=["API Key Management"]
+    )
     def post(self, request):
         unexpected = set(request.data.keys()) - self.expected
         if unexpected:
@@ -205,6 +336,197 @@ class DeleteKeyView(BaseAPIView):
             
 class AskView(BaseAPIView):
     permission_classes = [permissions.AllowAny]
+    
+    @extend_schema(
+        summary="Chatbot Query",
+        description="Send a question to the EksporBot AI chatbot. Supports text questions and file uploads (PNG, JPG, JPEG, PDF). Costs 2000 saldo per successful request. Saldo is only deducted if N8N webhook returns a successful response.",
+        parameters=[
+            OpenApiParameter(
+                name='X-API-Key',
+                type=str,
+                location=OpenApiParameter.HEADER,
+                required=True,
+                description='API key for authentication',
+                examples=[
+                    OpenApiExample(
+                        name="API Key Example",
+                        value="eAD5P3Nf8RWRnoxWhuUv44ObdKDny1TAx3fxI6r6"
+                    )
+                ]
+            )
+        ],
+        request={
+            'multipart/form-data': {
+                'type': 'object',
+                'properties': {
+                    'question': {
+                        'type': 'string',
+                        'description': 'The question to ask the chatbot',
+                        'example': 'Apa itu ekspor barang?'
+                    },
+                    'file': {
+                        'type': 'string',
+                        'format': 'binary',
+                        'description': 'Optional file upload (PNG, JPG, JPEG, PDF only)'
+                    }
+                },
+                'required': ['question']
+            }
+        },
+        examples=[
+            OpenApiExample(
+                name="Text Only Query",
+                description="Simple text question without file",
+                value={
+                    "question": "Apa itu ekspor barang?"
+                }
+            ),
+            OpenApiExample(
+                name="Query with Image",
+                description="Question with image file",
+                value={
+                    "question": "Analisis dokumen ini",
+                    "file": "document.png"
+                }
+            )
+        ],
+        responses={
+            200: OpenApiResponse(
+                description="Request processed successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Successful N8N Response",
+                        description="N8N webhook returned successful response, saldo deducted",
+                        value={
+                            "status": 200,
+                            "message": "Success",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "response": {
+                                    "answer": "Ekspor adalah kegiatan mengirim barang atau jasa dari dalam negeri ke luar negeri...",
+                                    "file_type_processed": "text"
+                                },
+                                "saldo_info": "Saldo berhasil dipotong 2000. Sisa saldo: 8000",
+                                "webhook_success": True
+                            }
+                        }
+                    ),
+                    OpenApiExample(
+                        name="N8N Error Response",
+                        description="N8N webhook returned error, saldo protected",
+                        value={
+                            "status": 200,
+                            "message": "Success",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "response": {
+                                    "code": 404,
+                                    "message": "The requested webhook is not registered.",
+                                    "hint": "Click the 'Execute workflow' button on the canvas"
+                                },
+                                "saldo_info": "Saldo tidak dipotong karena N8N error: {'code': 404, 'message': 'The requested webhook is not registered.'}",
+                                "webhook_success": False
+                            }
+                        }
+                    )
+                ]
+            ),
+            400: OpenApiResponse(
+                description="Missing API key",
+                examples=[
+                    OpenApiExample(
+                        name="Missing API Key",
+                        value={
+                            "status": 400,
+                            "message": "Missing API Key",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            401: OpenApiResponse(
+                description="Invalid API key",
+                examples=[
+                    OpenApiExample(
+                        name="Invalid API Key",
+                        value={
+                            "status": 401,
+                            "message": "API Key Invalid",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            402: OpenApiResponse(
+                description="Insufficient saldo",
+                examples=[
+                    OpenApiExample(
+                        name="Insufficient Saldo",
+                        value={
+                            "status": 402,
+                            "message": "Saldo tidak mencukupi. Saldo Anda: 1000, diperlukan: 2000",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            415: OpenApiResponse(
+                description="Unsupported media type",
+                examples=[
+                    OpenApiExample(
+                        name="Invalid File Type",
+                        value={
+                            "status": 415,
+                            "message": "File 'document.txt' memiliki tipe yang tidak didukung. Tipe file yang didukung: PNG, JPG, JPEG, PDF",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    ),
+                    OpenApiExample(
+                        name="Wrong Content Type",
+                        value={
+                            "status": 415,
+                            "message": "Only multipart/form-data is supported",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            502: OpenApiResponse(
+                description="Chatbot service error",
+                examples=[
+                    OpenApiExample(
+                        name="Chatbot Error",
+                        value={
+                            "status": 502,
+                            "message": "Chatbot error: Connection refused. Saldo tidak dipotong.",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            504: OpenApiResponse(
+                description="Chatbot timeout",
+                examples=[
+                    OpenApiExample(
+                        name="Chatbot Timeout",
+                        value={
+                            "status": 504,
+                            "message": "Chatbot timed out. Saldo tidak dipotong.",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            )
+        },
+        tags=["Chatbot"]
+    )
     
     def post(self, request):
         raw_key = request.headers.get("X-API-Key")

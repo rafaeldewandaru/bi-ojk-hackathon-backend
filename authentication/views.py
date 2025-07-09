@@ -4,11 +4,57 @@ from rest_framework import status, permissions, serializers
 from .models import *
 from eksporbot.utils import BaseAPIView
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse
 
 class LoginView(BaseAPIView):
     permission_classes = [permissions.AllowAny]
     expected = {"email", "password"}
     
+    @extend_schema(
+        summary="User Login",
+        description="Authenticate user and return JWT tokens",
+        request={
+            'application/json': {
+                'type': 'object',
+                'properties': {
+                    'email': {'type': 'string', 'format': 'email', 'example': 'user@example.com'},
+                    'password': {'type': 'string', 'example': 'password123'}
+                },
+                'required': ['email', 'password']
+            }
+        },
+        examples=[
+            OpenApiExample(
+                name="Login Request Example",
+                value={
+                    "email": "user@example.com",
+                    "password": "password123"
+                }
+            )
+        ],
+        responses={
+            200: OpenApiResponse(
+                description="Login successful",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 200,
+                            "message": "Login successful",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "refresh": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
+                                "access": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
+                            }
+                        }
+                    )
+                ]
+            ),
+            401: OpenApiResponse(description="Invalid credentials"),
+            400: OpenApiResponse(description="Invalid request fields")
+        },
+        tags=["Authentication"]
+    )
     def post(self, request):
         unexpected = set(request.data.keys()) - self.expected
         if unexpected:
@@ -38,6 +84,48 @@ class RefreshView(BaseAPIView):
     permission_classes = [permissions.AllowAny]
     expected = {"refresh"}
     
+    @extend_schema(
+        summary="Refresh Access Token",
+        description="Refresh the access token using a valid refresh token",
+        request={
+            'application/json': {
+                'type': 'object',
+                'properties': {
+                    'refresh': {'type': 'string', 'example': 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...'}
+                },
+                'required': ['refresh']
+            }
+        },
+        examples=[
+            OpenApiExample(
+                name="Refresh Token Request",
+                value={
+                    "refresh": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
+                }
+            )
+        ],
+        responses={
+            200: OpenApiResponse(
+                description="Token refreshed successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 200,
+                            "message": "Token refreshed",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "access": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
+                            }
+                        }
+                    )
+                ]
+            ),
+            401: OpenApiResponse(description="Invalid or expired refresh token"),
+            400: OpenApiResponse(description="Invalid request fields")
+        },
+        tags=["Authentication"]
+    )
     def post(self, request):
         unexpected = set(request.data.keys()) - self.expected
         if unexpected:
@@ -85,6 +173,55 @@ class RegisterView(BaseAPIView):
                 name=validated_data.get("name"),
             )
 
+    @extend_schema(
+        summary="User Registration",
+        description="Register a new user account with email, name, and password. New users start with 0 saldo.",
+        request={
+            'application/json': {
+                'type': 'object',
+                'properties': {
+                    'email': {'type': 'string', 'format': 'email', 'example': 'newuser@example.com'},
+                    'name': {'type': 'string', 'example': 'John Doe'},
+                    'password': {'type': 'string', 'example': 'securepassword123'}
+                },
+                'required': ['email', 'name', 'password']
+            }
+        },
+        examples=[
+            OpenApiExample(
+                name="Registration Request",
+                value={
+                    "email": "newuser@example.com",
+                    "name": "John Doe",
+                    "password": "securepassword123"
+                }
+            )
+        ],
+        responses={
+            201: OpenApiResponse(
+                description="Account created successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 201,
+                            "message": "Account created",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "id": "a5a3a034-64bc-49ea-8eba-23d02bb9af04",
+                                "email": "newuser@example.com",
+                                "name": "John Doe",
+                                "date_joined": "2025-01-09T15:30:00+07:00"
+                            }
+                        }
+                    )
+                ]
+            ),
+            401: OpenApiResponse(description="Failed to register user (e.g., email already exists)"),
+            400: OpenApiResponse(description="Invalid request fields")
+        },
+        tags=["Authentication"]
+    )
     def post(self, request):
         unexpected = set(request.data.keys()) - self.expected
         if unexpected:
@@ -121,6 +258,33 @@ class RegisterView(BaseAPIView):
 class SaldoView(BaseAPIView):
     permission_classes = [permissions.IsAuthenticated]
     
+    @extend_schema(
+        summary="Get User Saldo",
+        description="Retrieve current user's saldo (balance). Requires JWT authentication.",
+        responses={
+            200: OpenApiResponse(
+                description="Saldo retrieved successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 200,
+                            "message": "Saldo retrieved successfully",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "user_id": "a5a3a034-64bc-49ea-8eba-23d02bb9af04",
+                                "email": "user@example.com",
+                                "current_saldo": 10000.0
+                            }
+                        }
+                    )
+                ]
+            ),
+            401: OpenApiResponse(description="Authentication required"),
+            500: OpenApiResponse(description="Internal server error")
+        },
+        tags=["Saldo Management"]
+    )
     def get(self, request):
         """Get current user saldo"""
         user = request.user
@@ -149,6 +313,53 @@ class TopUpSaldoView(BaseAPIView):
     permission_classes = [permissions.IsAuthenticated]
     expected = {"amount"}
     
+    @extend_schema(
+        summary="Top Up User Saldo",
+        description="Add amount to user's saldo (balance). Requires JWT authentication.",
+        request={
+            'application/json': {
+                'type': 'object',
+                'properties': {
+                    'amount': {'type': 'integer', 'minimum': 1, 'example': 10000}
+                },
+                'required': ['amount']
+            }
+        },
+        examples=[
+            OpenApiExample(
+                name="Top Up Request",
+                value={
+                    "amount": 10000
+                }
+            )
+        ],
+        responses={
+            200: OpenApiResponse(
+                description="Saldo topped up successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 200,
+                            "message": "Successfully topped up 10000. New saldo: 20000",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "user_id": "a5a3a034-64bc-49ea-8eba-23d02bb9af04",
+                                "email": "user@example.com",
+                                "old_saldo": 10000,
+                                "top_up_amount": 10000,
+                                "new_saldo": 20000
+                            }
+                        }
+                    )
+                ]
+            ),
+            400: OpenApiResponse(description="Invalid amount or request fields"),
+            401: OpenApiResponse(description="Authentication required"),
+            500: OpenApiResponse(description="Internal server error")
+        },
+        tags=["Saldo Management"]
+    )
     def post(self, request):
         """Top up user saldo"""
         unexpected = set(request.data.keys()) - self.expected
