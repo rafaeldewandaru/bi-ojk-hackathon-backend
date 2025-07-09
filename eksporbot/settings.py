@@ -22,6 +22,8 @@ SECRET_KEY = os.environ.get("SECRET_KEY")
 
 CHATBOT_WEBHOOK_URL = os.environ.get("CHATBOT_WEBHOOK_URL")
 
+print("CHATBOT_WEBHOOK_URL:", CHATBOT_WEBHOOK_URL)
+
 # Validate critical environment variables
 def validate_environment():
     """Validate that critical environment variables are set"""

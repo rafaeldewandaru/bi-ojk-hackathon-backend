@@ -374,6 +374,11 @@ class AskView(BaseAPIView):
                         'type': 'string',
                         'format': 'binary',
                         'description': 'Optional file upload (PNG, JPG, JPEG, PDF only)'
+                    },
+                    'user_id': {
+                        'type': 'integer',
+                        'description': 'User ID (optional, for tracking purposes)',
+                        'example': 123
                     }
                 },
                 'required': ['question']
@@ -588,6 +593,9 @@ class AskView(BaseAPIView):
             }
             
             form_fields['file_type'] = file_type
+
+            # Set user_id otomatis dari user API key
+            form_fields['user_id'] = user.id
             
             files = [
                 (
