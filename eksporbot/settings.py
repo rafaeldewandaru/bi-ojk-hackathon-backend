@@ -151,9 +151,42 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# === This disables all CORS protection ===
+# === CORS Configuration ===
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
+
+# Additional CORS settings for VM deployment
+CORS_ALLOW_METHODS = [
+    'DELETE',
+    'GET',
+    'OPTIONS',
+    'PATCH',
+    'POST',
+    'PUT',
+]
+
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+    'x-api-key',
+]
+
+# Ensure preflight requests work
+CORS_PREFLIGHT_MAX_AGE = 86400
+
+# CSRF Configuration for VM
+CSRF_TRUSTED_ORIGINS = [
+    'http://43.157.211.42:8000',
+    'http://localhost:8000',
+    'http://127.0.0.1:8000'
+]
 
 # === DRF Spectacular (Swagger) Configuration ===
 SPECTACULAR_SETTINGS = {
@@ -170,11 +203,11 @@ SPECTACULAR_SETTINGS = {
     },
     'SERVERS': [
         {
-            'url':os.environ.get("URL_DEV", "http://localhost:8000"),
+            'url': os.environ.get("URL_DEV", "http://localhost:8000"),
             'description': 'Development Server'
         },
         {
-            'url': os.environ.get("URL_PROD", "http://localhost:8000"),
+            'url': os.environ.get("URL_PROD", "http://43.157.211.42:8000"),
             'description': 'Production Server'
         }
     ],
