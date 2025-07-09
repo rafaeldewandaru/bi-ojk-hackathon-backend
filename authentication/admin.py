@@ -5,11 +5,12 @@ from .models import User
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     ordering = ("email",)
-    list_display = ("email", "is_staff", "is_active")
+    list_display = ("email", "saldo", "is_staff", "is_active")
     search_fields = ("email",)
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Personal", {"fields": ("full_name",)}),
+        ("Personal", {"fields": ("name",)}),
+        ("Saldo", {"fields": ("saldo",)}),
         ("Permissions", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
         ("Important dates", {"fields": ("last_login",)}),
     )

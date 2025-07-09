@@ -117,3 +117,84 @@ class RegisterView(BaseAPIView):
                 f"Failed to register user: {str(e)}"
             )
 
+
+class SaldoView(BaseAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    
+    def get(self, request):
+        """Get current user saldo"""
+        user = request.user
+        
+        try:
+            data = {
+                "user_id": user.id,
+                "email": user.email,
+                "current_saldo": user.saldo,
+            }
+            
+            return self.api_response(
+                status.HTTP_200_OK,
+                "Saldo retrieved successfully",
+                data
+            )
+            
+        except Exception as e:
+            return self.api_response(
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                f"Failed to get saldo: {str(e)}"
+            )
+
+
+class TopUpSaldoView(BaseAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    expected = {"amount"}
+    
+    def post(self, request):
+        """Top up user saldo"""
+        unexpected = set(request.data.keys()) - self.expected
+        if unexpected:
+            return self.api_response(
+                status.HTTP_400_BAD_REQUEST,
+                f"Invalid request fields: {', '.join(unexpected)}",
+            )
+            
+        try:
+            amount = int(request.data.get("amount", 0))
+            
+            if amount <= 0:
+                return self.api_response(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Amount must be greater than 0"
+                )
+                
+            user = request.user
+            old_saldo = user.saldo
+            user.saldo += amount
+            user.save(update_fields=['saldo'])
+            
+            data = {
+                "user_id": user.id,
+                "email": user.email,
+                "old_saldo": old_saldo,
+                "top_up_amount": amount,
+                "new_saldo": user.saldo,
+            }
+            
+            return self.api_response(
+                status.HTTP_200_OK,
+                f"Successfully topped up {amount}. New saldo: {user.saldo}",
+                data
+            )
+            
+        except ValueError:
+            return self.api_response(
+                status.HTTP_400_BAD_REQUEST,
+                "Invalid amount format. Amount must be a number."
+            )
+            
+        except Exception as e:
+            return self.api_response(
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                f"Failed to top up saldo: {str(e)}"
+            )
+

@@ -25,6 +25,52 @@ def _check_key(key):
 
     if not APIKey.objects.filter(key=key, active=True).exists():
         raise AuthenticationFailed
+        
+def _get_user_from_api_key(key):
+    """Get user object from API key"""
+    try:
+        api_key_obj = APIKey.objects.get(key=key, active=True)
+        return api_key_obj.user
+    except APIKey.DoesNotExist:
+        raise AuthenticationFailed
+        
+def _check_saldo(user, amount=2000):
+    """Check if user has sufficient saldo"""
+    if user.saldo < amount:
+        return False, f"Saldo tidak mencukupi. Saldo Anda: {user.saldo}, diperlukan: {amount}"
+    return True, "Saldo mencukupi"
+    
+def _deduct_saldo(user, amount=2000):
+    """Deduct saldo from user"""
+    user.saldo -= amount
+    user.save(update_fields=['saldo'])
+    return f"Saldo berhasil dipotong {amount}. Sisa saldo: {user.saldo}"
+
+def _validate_file_types(files):
+    """
+    Validasi tipe file yang diupload.
+    Hanya menerima PNG, JPG, JPEG, dan PDF.
+    """
+    ALLOWED_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.pdf'}
+    ALLOWED_MIME_TYPES = {
+        'image/png', 
+        'image/jpeg', 
+        'image/jpg', 
+        'application/pdf'
+    }
+    
+    for file_obj in files:
+        file_name = file_obj.name.lower()
+        file_extension = None
+        if '.' in file_name:
+            file_extension = '.' + file_name.split('.')[-1]
+        
+            content_type = file_obj.content_type or mimetypes.guess_type(file_obj.name)[0]
+        
+        if file_extension not in ALLOWED_EXTENSIONS and content_type not in ALLOWED_MIME_TYPES:
+            return False, f"File '{file_obj.name}' memiliki tipe yang tidak didukung"
+    
+    return True, None
 
 class RegisterKeyView(BaseAPIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -171,12 +217,49 @@ class AskView(BaseAPIView):
         
         try:
             _check_key(raw_key)
+            user = _get_user_from_api_key(raw_key)
+        
+            saldo_sufficient, saldo_message = _check_saldo(user)
+            if not saldo_sufficient:
+                return self.api_response(
+                    status.HTTP_402_PAYMENT_REQUIRED,
+                    saldo_message
+                )
+            
+            file_type = "text"
+            
+            if request.FILES:
+                uploaded_files = list(request.FILES.values())
+                is_valid, error_message = _validate_file_types(uploaded_files)
+                if not is_valid:
+                    return self.api_response(
+                        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                        f"{error_message}. Tipe file yang didukung: PNG, JPG, JPEG, PDF"
+                    )
+                
+                first_file = uploaded_files[0]
+                file_extension = None
+                if '.' in first_file.name:
+                    file_extension = first_file.name.lower().split('.')[-1]
+                
+                if file_extension in ['png', 'jpg', 'jpeg']:
+                    file_type = "image"
+                elif file_extension == 'pdf':
+                    file_type = "pdf"
+                else:
+                    content_type = first_file.content_type or ""
+                    if content_type.startswith('image/'):
+                        file_type = "image"
+                    elif content_type == 'application/pdf':
+                        file_type = "pdf"
                 
             form_fields = {
                 k: v
                 for k, v in request.data.items()
                 if k not in request.FILES
             }
+            
+            form_fields['file_type'] = file_type
             
             files = [
                 (
@@ -200,9 +283,33 @@ class AskView(BaseAPIView):
                 timeout=30,
             )
             
-            response = upstream.json()
-            # response="halo"
-            data = {"response": response}
+            webhook_success = False
+            saldo_info = "Saldo tidak dipotong karena workflow error"
+            
+            try:
+                response = upstream.json()
+                
+                if upstream.status_code in range(200, 300):
+                    if isinstance(response, dict):
+                        if not any(error_key in str(response).lower() for error_key in ['error', 'failed', 'invalid', 'not registered']):
+                            webhook_success = True
+                    else:
+                        webhook_success = True
+                        
+                if webhook_success:
+                    saldo_info = _deduct_saldo(user)
+                else:
+                    saldo_info = f"Saldo tidak dipotong karena N8N error: {response}"
+                    
+            except (ValueError, json.JSONDecodeError) as e:
+                response = {"error": f"Invalid response from N8N: {str(e)}"}
+                saldo_info = f"Saldo tidak dipotong karena response tidak valid: {str(e)}"
+            
+            data = {
+                "response": response,
+                "saldo_info": saldo_info,
+                "webhook_success": webhook_success
+            }
             
             return self.api_response(
                 status.HTTP_200_OK, 
@@ -225,13 +332,13 @@ class AskView(BaseAPIView):
         except requests.Timeout:
             return self.api_response(
                 status.HTTP_504_GATEWAY_TIMEOUT, 
-                "Chatbot timed out"
+                "Chatbot timed out. Saldo tidak dipotong."
             )
             
         except requests.RequestException as e:
             return self.api_response(
                 status.HTTP_502_BAD_GATEWAY, 
-                f"Chatbot error: {e} timed out"
+                f"Chatbot error: {e}. Saldo tidak dipotong."
             )
             
         except ValueError as e:
