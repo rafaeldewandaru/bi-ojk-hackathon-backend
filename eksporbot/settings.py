@@ -22,6 +22,46 @@ SECRET_KEY = os.environ.get("SECRET_KEY")
 
 CHATBOT_WEBHOOK_URL = os.environ.get("CHATBOT_WEBHOOK_URL")
 
+# Validate critical environment variables
+def validate_environment():
+    """Validate that critical environment variables are set"""
+    import sys
+    
+    missing_vars = []
+    
+    if not SECRET_KEY:
+        missing_vars.append("SECRET_KEY")
+    
+    if not CHATBOT_WEBHOOK_URL:
+        missing_vars.append("CHATBOT_WEBHOOK_URL")
+        
+    # Check database variables
+    if not os.getenv('PGDATABASE'):
+        missing_vars.append("PGDATABASE")
+    if not os.getenv('PGUSER'):
+        missing_vars.append("PGUSER")
+    if not os.getenv('PGPASSWORD'):
+        missing_vars.append("PGPASSWORD")
+    if not os.getenv('PGHOST'):
+        missing_vars.append("PGHOST")
+    
+    if missing_vars:
+        print(f"❌ ERROR: Missing required environment variables: {', '.join(missing_vars)}")
+        print("📋 Please check your .env file and set these variables:")
+        for var in missing_vars:
+            print(f"   - {var}=your_value_here")
+        print("\n📖 See production.env.example for reference")
+        
+        # In production, exit if critical vars are missing
+        if not DEBUG:
+            print("🚫 Exiting in production mode due to missing environment variables")
+            sys.exit(1)
+        else:
+            print("⚠️  Warning: Running in debug mode with missing variables")
+
+# Run validation
+validate_environment()
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 

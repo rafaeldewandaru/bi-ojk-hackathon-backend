@@ -602,7 +602,14 @@ class AskView(BaseAPIView):
                 )
                 for field_name, file_obj in request.FILES.items()
             ]
-            print(CHATBOT_WEBHOOK_URL)
+            print(f"CHATBOT_WEBHOOK_URL: {CHATBOT_WEBHOOK_URL}")
+            
+            # Validate webhook URL before making request
+            if not CHATBOT_WEBHOOK_URL:
+                return self.api_response(
+                    status.HTTP_502_BAD_GATEWAY,
+                    "Chatbot service not configured. Saldo tidak dipotong."
+                )
             
             upstream = requests.post(
                 CHATBOT_WEBHOOK_URL,
