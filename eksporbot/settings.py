@@ -163,18 +163,18 @@ SPECTACULAR_SETTINGS = {
     'SERVE_INCLUDE_SCHEMA': False,
     'CONTACT': {
         'name': 'EksporBot Support',
-        'email': 'support@eksporbot.com',
+        'email': 'lim.bodhi@ui.ac.id',
     },
     'LICENSE': {
         'name': 'MIT License',
     },
     'SERVERS': [
         {
-            'url': 'http://localhost:8000',
+            'url':os.environ.get("URL_DEV", "http://localhost:8000"),
             'description': 'Development Server'
         },
         {
-            'url': 'https://api.eksporbot.com',
+            'url': os.environ.get("URL_PROD", "http://localhost:8000"),
             'description': 'Production Server'
         }
     ],

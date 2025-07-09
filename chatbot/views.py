@@ -35,14 +35,20 @@ def _get_user_from_api_key(key):
     except APIKey.DoesNotExist:
         raise AuthenticationFailed
         
-def _check_saldo(user, amount=2000):
-    """Check if user has sufficient saldo"""
+def _check_saldo(user, amount=None):
+    """Check if user has sufficient saldo using dynamic pricing"""
+    if amount is None:
+        amount = PricingSetting.get_current_price()
+    
     if user.saldo < amount:
         return False, f"Saldo tidak mencukupi. Saldo Anda: {user.saldo}, diperlukan: {amount}"
     return True, "Saldo mencukupi"
     
-def _deduct_saldo(user, amount=2000):
-    """Deduct saldo from user"""
+def _deduct_saldo(user, amount=None):
+    """Deduct saldo from user using dynamic pricing"""
+    if amount is None:
+        amount = PricingSetting.get_current_price()
+        
     user.saldo -= amount
     user.save(update_fields=['saldo'])
     return f"Saldo berhasil dipotong {amount}. Sisa saldo: {user.saldo}"
@@ -339,7 +345,7 @@ class AskView(BaseAPIView):
     
     @extend_schema(
         summary="Chatbot Query",
-        description="Send a question to the EksporBot AI chatbot. Supports text questions and file uploads (PNG, JPG, JPEG, PDF). Costs 2000 saldo per successful request. Saldo is only deducted if N8N webhook returns a successful response.",
+        description="Send a question to the EksporBot AI chatbot. Supports text questions and file uploads (PNG, JPG, JPEG, PDF). Price per request is configurable by admin (default: 2000 saldo). Saldo is only deducted if N8N webhook returns a successful response.",
         parameters=[
             OpenApiParameter(
                 name='X-API-Key',
@@ -667,4 +673,238 @@ class AskView(BaseAPIView):
             return self.api_response(
                 status.HTTP_500_INTERNAL_SERVER_ERROR, 
                 f"Internal server error: {e}"
+            )
+
+
+class PricingView(BaseAPIView):
+    """View to get current pricing (public) and set pricing (admin only)"""
+    permission_classes = [permissions.AllowAny]  # GET is public, POST checks admin
+    
+    @extend_schema(
+        summary="Get Current Request Pricing",
+        description="Retrieve the current price per chatbot request. No authentication required.",
+        responses={
+            200: OpenApiResponse(
+                description="Current pricing retrieved successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 200,
+                            "message": "Current pricing retrieved",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "current_price": 2000,
+                                "description": "Harga standar per request",
+                                "last_updated": "2025-01-09T10:00:00+07:00",
+                                "updated_by": "admin@example.com"
+                            }
+                        }
+                    )
+                ]
+            ),
+            500: OpenApiResponse(description="Internal server error")
+        },
+        tags=["Pricing Management"]
+    )
+    def get(self, request):
+        """Get current pricing (public endpoint)"""
+        try:
+            current_price = PricingSetting.get_current_price()
+            
+            # Get additional info if pricing setting exists
+            pricing_setting = PricingSetting.objects.first()
+            
+            data = {
+                "current_price": current_price,
+                "description": pricing_setting.description if pricing_setting else "Harga default",
+                "last_updated": timezone.localtime(pricing_setting.updated_at) if pricing_setting else None,
+                "updated_by": pricing_setting.updated_by.email if pricing_setting and pricing_setting.updated_by else None
+            }
+            
+            return self.api_response(
+                status.HTTP_200_OK,
+                "Current pricing retrieved",
+                data
+            )
+            
+        except Exception as e:
+            return self.api_response(
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                f"Failed to get pricing: {str(e)}"
+            )
+
+    expected = {"request_price", "description"}
+    
+    @extend_schema(
+        summary="Set Request Pricing (Admin Only)",
+        description="Update the price per chatbot request. Requires admin privileges (is_staff=True). Input validation ensures price is positive integer.",
+        request={
+            'application/json': {
+                'type': 'object',
+                'properties': {
+                    'request_price': {
+                        'type': 'integer', 
+                        'minimum': 1,
+                        'maximum': 1000000,
+                        'example': 3000,
+                        'description': 'New price per request in rupiah'
+                    },
+                    'description': {
+                        'type': 'string',
+                        'maxLength': 200,
+                        'example': 'Kenaikan harga karena inflasi',
+                        'description': 'Optional description for the price change'
+                    }
+                },
+                'required': ['request_price']
+            }
+        },
+        examples=[
+            OpenApiExample(
+                name="Set New Pricing",
+                value={
+                    "request_price": 3000,
+                    "description": "Kenaikan harga karena inflasi"
+                }
+            )
+        ],
+        responses={
+            200: OpenApiResponse(
+                description="Pricing updated successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 200,
+                            "message": "Pricing updated successfully",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "old_price": 2000,
+                                "new_price": 3000,
+                                "description": "Kenaikan harga karena inflasi",
+                                "updated_by": "admin@example.com",
+                                "updated_at": "2025-01-09T15:30:00+07:00"
+                            }
+                        }
+                    )
+                ]
+            ),
+            400: OpenApiResponse(
+                description="Invalid request fields or validation error",
+                examples=[
+                    OpenApiExample(
+                        name="Invalid Price",
+                        value={
+                            "status": 400,
+                            "message": "Harga harus berupa angka positif antara 1 dan 1.000.000",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            401: OpenApiResponse(description="Authentication required"),
+            403: OpenApiResponse(
+                description="Admin privileges required",
+                examples=[
+                    OpenApiExample(
+                        name="Not Admin",
+                        value={
+                            "status": 403,
+                            "message": "Hanya admin yang dapat mengubah pricing",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": None
+                        }
+                    )
+                ]
+            ),
+            500: OpenApiResponse(description="Internal server error")
+        },
+        tags=["Pricing Management"]
+    )
+    def post(self, request):
+        """Set new pricing (admin only)"""
+        # Check authentication
+        if not request.user.is_authenticated:
+            return self.api_response(
+                status.HTTP_401_UNAUTHORIZED,
+                "Authentication required"
+            )
+        
+        # Check admin privileges
+        if not request.user.is_staff:
+            return self.api_response(
+                status.HTTP_403_FORBIDDEN,
+                "Hanya admin yang dapat mengubah pricing"
+            )
+        
+        # Validate request fields
+        unexpected = set(request.data.keys()) - self.expected
+        if unexpected:
+            return self.api_response(
+                status.HTTP_400_BAD_REQUEST,
+                f"Invalid request fields: {', '.join(unexpected)}",
+            )
+        
+        try:
+            # Input validation
+            request_price = request.data.get("request_price")
+            description = request.data.get("description", "")
+            
+            # Validate price
+            if not request_price:
+                return self.api_response(
+                    status.HTTP_400_BAD_REQUEST,
+                    "request_price is required"
+                )
+            
+            try:
+                price_int = int(request_price)
+                if price_int <= 0:
+                    raise ValueError("Price must be positive")
+                if price_int > 1000000:
+                    raise ValueError("Price too high")
+            except (ValueError, TypeError):
+                return self.api_response(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Harga harus berupa angka positif antara 1 dan 1.000.000"
+                )
+            
+            # Validate description length
+            if len(description) > 200:
+                return self.api_response(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Description tidak boleh lebih dari 200 karakter"
+                )
+            
+            # Get old price for comparison
+            old_price = PricingSetting.get_current_price()
+            
+            # Create new pricing setting
+            with transaction.atomic():
+                pricing_setting = PricingSetting.objects.create(
+                    request_price=price_int,
+                    description=description,
+                    updated_by=request.user
+                )
+            
+            data = {
+                "old_price": old_price,
+                "new_price": int(pricing_setting.request_price),
+                "description": pricing_setting.description,
+                "updated_by": pricing_setting.updated_by.email,
+                "updated_at": timezone.localtime(pricing_setting.updated_at)
+            }
+            
+            return self.api_response(
+                status.HTTP_200_OK,
+                "Pricing updated successfully",
+                data
+            )
+            
+        except Exception as e:
+            return self.api_response(
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                f"Failed to update pricing: {str(e)}"
             )
