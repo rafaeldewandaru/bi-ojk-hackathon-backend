@@ -31,7 +31,22 @@ jobs:
           username: ${{ secrets.VM_USERNAME }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            docker stop backend-web
-            docker rm backend-web 
+            docker stop backend-web || true
+            docker rm backend-web || true
             docker pull rafaeldewandaru/eksporbot:${{ github.sha }}
-            docker run -d --name backend-web --env-file /home/${{ secrets.VM_USERNAME }}/eksporbot/.env -p 8000:8000 rafaeldewandaru/eksporbot:${{ github.sha }}
+            docker run -d --name backend-web \
+              -e SECRET_KEY="${{ secrets.SECRET_KEY }}" \
+              -e DEBUG="${{ secrets.DEBUG }}" \
+              -e ALLOWED_HOSTS="${{ secrets.ALLOWED_HOSTS }}" \
+              -e PGDATABASE="${{ secrets.PGDATABASE }}" \
+              -e PGUSER="${{ secrets.PGUSER }}" \
+              -e PGPASSWORD="${{ secrets.PGPASSWORD }}" \
+              -e PGHOST="${{ secrets.PGHOST }}" \
+              -e PGPORT="${{ secrets.PGPORT }}" \
+              -e CHATBOT_WEBHOOK_URL="${{ secrets.CHATBOT_WEBHOOK_URL }}" \
+              -e ENABLE_SWAGGER="${{ secrets.ENABLE_SWAGGER }}" \
+              -e SWAGGER_REQUIRE_AUTH="${{ secrets.SWAGGER_REQUIRE_AUTH }}" \
+              -e SWAGGER_USERNAME="${{ secrets.SWAGGER_USERNAME }}" \
+              -e SWAGGER_PASSWORD="${{ secrets.SWAGGER_PASSWORD }}" \
+              -p 8000:8000 \
+              rafaeldewandaru/eksporbot:${{ github.sha }}
