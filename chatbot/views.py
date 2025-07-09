@@ -57,7 +57,13 @@ def _validate_file_types(files):
     """
     Validasi tipe file yang diupload.
     Hanya menerima PNG, JPG, JPEG, dan PDF.
+    Untuk PDF: maksimal 5MB dan maksimal 15 halaman.
+    Jika terjadi error, kembalikan pesan error yang jelas.
     """
+    try:
+        import PyPDF2
+    except ImportError:
+        return False, "PyPDF2 belum terinstall di environment. Install dengan 'pip install PyPDF2'"
     ALLOWED_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.pdf'}
     ALLOWED_MIME_TYPES = {
         'image/png', 
@@ -65,18 +71,45 @@ def _validate_file_types(files):
         'image/jpg', 
         'application/pdf'
     }
-    
+    MAX_PDF_SIZE = 5 * 1024 * 1024  # 5MB
+    MAX_PDF_PAGES = 15
+
     for file_obj in files:
         file_name = file_obj.name.lower()
         file_extension = None
         if '.' in file_name:
             file_extension = '.' + file_name.split('.')[-1]
-        
             content_type = file_obj.content_type or mimetypes.guess_type(file_obj.name)[0]
-        
+        else:
+            content_type = file_obj.content_type or mimetypes.guess_type(file_obj.name)[0]
+
         if file_extension not in ALLOWED_EXTENSIONS and content_type not in ALLOWED_MIME_TYPES:
             return False, f"File '{file_obj.name}' memiliki tipe yang tidak didukung"
-    
+
+        if file_extension == '.pdf' or content_type == 'application/pdf':
+            # Cek ukuran file
+            try:
+                file_size = getattr(file_obj, 'size', None)
+                if file_size is None:
+                    # Try to get size by seeking to end and back
+                    pos = file_obj.tell()
+                    file_obj.seek(0, 2)
+                    file_size = file_obj.tell()
+                    file_obj.seek(pos)
+                if file_size > MAX_PDF_SIZE:
+                    return False, f"File PDF '{file_obj.name}' melebihi ukuran maksimum 5MB"
+            except Exception as e:
+                return False, f"Gagal membaca ukuran file PDF '{file_obj.name}': {str(e)}"
+            # Cek jumlah halaman PDF
+            try:
+                file_obj.seek(0)
+                pdf_reader = PyPDF2.PdfReader(file_obj)
+                num_pages = len(pdf_reader.pages)
+                if num_pages > MAX_PDF_PAGES:
+                    return False, f"File PDF '{file_obj.name}' memiliki {num_pages} halaman, melebihi batas maksimum 15 halaman"
+            except Exception as e:
+                return False, f"File PDF '{file_obj.name}' tidak dapat dibaca: {str(e)}"
+
     return True, None
 
 class RegisterKeyView(BaseAPIView):
@@ -610,7 +643,6 @@ class AskView(BaseAPIView):
                 )
                 for field_name, file_obj in request.FILES.items()
             ]
-            print(f"CHATBOT_WEBHOOK_URL: {CHATBOT_WEBHOOK_URL}")
             
             # Validate webhook URL before making request
             if not CHATBOT_WEBHOOK_URL:
@@ -623,7 +655,7 @@ class AskView(BaseAPIView):
                 CHATBOT_WEBHOOK_URL,
                 data=form_fields,
                 files=files,
-                timeout=30,
+                timeout=120,
             )
             
             webhook_success = False

@@ -1,0 +1,1 @@
+# Remove import of openapi extension

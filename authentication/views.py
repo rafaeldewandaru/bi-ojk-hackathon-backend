@@ -5,6 +5,7 @@ from .models import *
 from eksporbot.utils import BaseAPIView
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse
+from rest_framework_simplejwt.tokens import RefreshToken, AccessToken
 
 class LoginView(BaseAPIView):
     permission_classes = [permissions.AllowAny]
@@ -62,17 +63,17 @@ class LoginView(BaseAPIView):
                 status.HTTP_400_BAD_REQUEST,
                 f"Invalid request fields: {', '.join(unexpected)}",
             )
-            
         try:    
             serializer = TokenObtainPairSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
-            
+            user = User.objects.get(email=request.data["email"])
+            user.last_login = timezone.now()
+            user.save(update_fields=["last_login"])
             return self.api_response(
                 status.HTTP_200_OK, 
                 "Login successful", 
                 serializer.validated_data
             )
-        
         except Exception as e:
             return self.api_response(
                 status.HTTP_401_UNAUTHORIZED, 
@@ -408,4 +409,57 @@ class TopUpSaldoView(BaseAPIView):
                 status.HTTP_500_INTERNAL_SERVER_ERROR,
                 f"Failed to top up saldo: {str(e)}"
             )
+
+
+class ProfileView(BaseAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        summary="Get User Profile",
+        description="Retrieve the authenticated user's profile, including name, email, saldo, and other useful fields.",
+        responses={
+            200: OpenApiResponse(
+                description="Profile retrieved successfully",
+                examples=[
+                    OpenApiExample(
+                        name="Success Response",
+                        value={
+                            "status": 200,
+                            "message": "Profile retrieved",
+                            "timestamp": "2025-01-09T15:30:00+07:00",
+                            "data": {
+                                "name": "Nama User",
+                                "email": "user@email.com",
+                                "saldo": 10000,
+                                "date_joined": "2025-01-01T10:00:00+07:00",
+                                "last_login": "2025-07-09T15:00:00+07:00",
+                                "is_staff": False
+                            }
+                        }
+                    )
+                ]
+            ),
+            401: OpenApiResponse(description="Authentication required")
+        },
+        tags=["Authentication"]
+    )
+    def get(self, request):
+        user = request.user
+        # Safely handle None values and decimal saldo
+        date_joined = timezone.localtime(user.date_joined).isoformat() if user.date_joined else None
+        last_login = timezone.localtime(user.last_login).isoformat() if user.last_login else None
+        saldo = int(user.saldo) if user.saldo is not None else 0
+        data = {
+            "name": user.name,
+            "email": user.email,
+            "saldo": saldo,
+            "date_joined": date_joined,
+            "last_login": last_login,
+            "is_staff": user.is_staff,
+        }
+        return self.api_response(
+            status.HTTP_200_OK,
+            "Profile retrieved",
+            data
+        )
 
