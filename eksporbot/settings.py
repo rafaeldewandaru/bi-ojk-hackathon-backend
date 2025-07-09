@@ -26,7 +26,7 @@ CHATBOT_WEBHOOK_URL = os.environ.get("CHATBOT_WEBHOOK_URL")
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
 ALLOWED_HOSTS = ['*']
 
