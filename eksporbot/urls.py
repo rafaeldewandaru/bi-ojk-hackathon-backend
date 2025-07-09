@@ -18,11 +18,13 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
+from .views import health_check
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/', include("authentication.urls")),
     path('api/chatbot/', include("chatbot.urls")),
+    path('health/', health_check, name='health-check'),
 ]
 
 # Conditionally add API Documentation URLs
