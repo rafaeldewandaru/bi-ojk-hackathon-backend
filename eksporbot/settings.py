@@ -49,6 +49,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     'django.middleware.security.SecurityMiddleware',
+    'eksporbot.middleware.SwaggerAccessMiddleware',  # Swagger access control
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -189,6 +190,35 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 # === DRF Spectacular (Swagger) Configuration ===
+# Control Swagger access based on environment
+ENABLE_SWAGGER = os.environ.get("ENABLE_SWAGGER", "True").lower() == "true"
+SWAGGER_REQUIRE_AUTH = os.environ.get("SWAGGER_REQUIRE_AUTH", "False").lower() == "true"
+
+# Swagger authentication credentials (only if SWAGGER_REQUIRE_AUTH=True)
+SWAGGER_USERNAME = os.environ.get("SWAGGER_USERNAME", "admin")
+SWAGGER_PASSWORD = os.environ.get("SWAGGER_PASSWORD", "swagger123")
+
+# Build servers list dynamically without exposing sensitive info
+SWAGGER_SERVERS = []
+if DEBUG:
+    # Development: Show localhost
+    SWAGGER_SERVERS.append({
+        'url': '/',  # Relative URL - more secure
+        'description': 'Current Server'
+    })
+else:
+    # Production: Use relative URL or environment-based
+    if os.environ.get("SWAGGER_SERVER_URL"):
+        SWAGGER_SERVERS.append({
+            'url': os.environ.get("SWAGGER_SERVER_URL"),
+            'description': 'Production API'
+        })
+    else:
+        SWAGGER_SERVERS.append({
+            'url': '/',  # Relative URL
+            'description': 'API Server'
+        })
+
 SPECTACULAR_SETTINGS = {
     'TITLE': 'EksporBot API',
     'DESCRIPTION': 'API backend untuk EksporBot dengan sistem saldo dan integrasi N8N chatbot',
@@ -201,16 +231,7 @@ SPECTACULAR_SETTINGS = {
     'LICENSE': {
         'name': 'MIT License',
     },
-    'SERVERS': [
-        {
-            'url': os.environ.get("URL_DEV", "http://localhost:8000"),
-            'description': 'Development Server'
-        },
-        {
-            'url': os.environ.get("URL_PROD", "http://43.157.211.42:8000"),
-            'description': 'Production Server'
-        }
-    ],
+    'SERVERS': SWAGGER_SERVERS,
     'SECURITY': [
         {
             'bearerAuth': []
@@ -242,6 +263,14 @@ SPECTACULAR_SETTINGS = {
         'filter': True,
         'showExtensions': True,
         'showCommonExtensions': True,
+        # Security settings
+        'supportedSubmitMethods': ['get', 'post', 'put', 'patch', 'delete'],
+        'tryItOutEnabled': True,
+        'requestInterceptor': None,  # Can add custom JS interceptor if needed
+        'responseInterceptor': None,
+        # Hide sensitive info in UI
+        'showMutatedRequest': False,
+        'showRequestHeaders': False if not DEBUG else True,
     },
     'REDOC_UI_SETTINGS': {
         'hideDownloadButton': False,
