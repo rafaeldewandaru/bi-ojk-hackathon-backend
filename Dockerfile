@@ -24,4 +24,4 @@ COPY . .
 EXPOSE 8000
 
 # 8. Default command: run Gunicorn
-CMD ["gunicorn", "eksporbot.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
+CMD ["gunicorn", "eksporbot.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "200"]
