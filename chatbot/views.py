@@ -630,6 +630,13 @@ class AskView(BaseAPIView):
             # Set user_id otomatis dari user API key
             form_fields['user_id'] = user.id
             
+            # Reset file pointer for all uploaded files before forwarding to n8n webhook
+            for file_obj in request.FILES.values():
+                try:
+                    file_obj.seek(0)
+                except Exception:
+                    pass
+
             files = [
                 (
                     field_name,
